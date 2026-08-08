@@ -4,7 +4,9 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ['pg', '@prisma/adapter-pg'],
   allowedDevOrigins: [
     'carriable-superseriously-jovanni.ngrok-free.dev',
+    'prove-walker-vermont-reunion.trycloudflare.com',
     'localhost:3000',
+    'localhost',
   ],
   async headers() {
     return [

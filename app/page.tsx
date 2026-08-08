@@ -282,11 +282,17 @@ function CopilotDashboard() {
                 setSpeechStatus('idle');
             } else {
                 vapi.stop();
-                setCallStatus('inactive');
+                setCallStatus('loading'); // Brief cooldown state
                 setSpeechStatus('idle');
+                // Give Vapi 3 seconds to fully tear down the WebRTC session
+                await new Promise(resolve => setTimeout(resolve, 3000));
+                setCallStatus('inactive');
             }
             return;
         }
+
+        // Prevent rapid re-connection
+        if (callStatus === 'loading') return;
 
         if (isLocalVoice) {
             startLocalVoiceLoop();
@@ -322,17 +328,10 @@ function CopilotDashboard() {
                 console.warn('Could not play ringtone:', audioErr);
             }
 
-            // Start Vapi Call with inline config (using default voice)
-            await vapi.start({
-                name: "LifeBeat Agent",
-                firstMessage: "LifeBeat Clinical Intelligence is online. How can I assist you today, doctor?",
-                model: {
-                    provider: "custom-llm" as any,
-                    model: "google/gemini-2.5-flash",
-                    url: `${process.env.NEXT_PUBLIC_NGROK_URL || "https://carriable-superseriously-jovanni.ngrok-free.dev"}/api/custom-llm`,
-                    messages: [{ role: "system", content: systemPrompt }]
-                } as any
-            });
+            // Start Vapi Call with Assistant ID (URL configured in Vapi Dashboard)
+            const assistantId = process.env.NEXT_PUBLIC_VAPI_ASSISTANT_ID;
+            if (!assistantId) throw new Error("VAPI Assistant ID is missing in .env.local");
+            await vapi.start(assistantId);
 
         } catch (err: any) {
             console.error('[VAPI] Start error:', err);
