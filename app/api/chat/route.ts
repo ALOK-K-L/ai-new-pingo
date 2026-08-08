@@ -3,6 +3,8 @@ import { sendWhatsAppTemplateMessage } from '@/lib/whatsapp';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import prisma from '@/lib/db';
 import { logAudit } from '@/lib/logger';
+import fs from 'fs';
+import path from 'path';
 
 export const dynamic = 'force-dynamic';
 
@@ -127,28 +129,42 @@ You have DIRECT, AUTONOMOUS ACCESS to the hospital database using your available
 - Search for a specific patient's full medical record by name.
 - Search the entire database for patients matching a specific medical condition or symptom (e.g. "cancer").
 - Update a patient's medical record based on voice instructions.
+- Search clinical guidelines for complex medical questions.
 
-Additionally, if a patient's name is mentioned, the system may automatically inject their records as "DATABASE QUERY RESULTS". 
-When discussing patient records:
-- Present the patient's full profile clearly: name, ID, medical details, registration date.
-- Show their complete triage history: each visit's ESI level, critical score, symptoms, AI analysis, and status.
-- Highlight any trends or concerning patterns across visits.
-- If the patient is NOT found, tell the clinician the patient doesn't exist in the system yet.
+## NEW VS RETURNING PATIENT WORKFLOW (CRITICAL)
+Whenever a user provides a patient's name, details, symptoms, and/or an attached photo, you MUST follow this exact workflow:
+1. **Analyze Name & Check System:** Check if the patient exists in the system (either via the injected DATABASE QUERY RESULTS or by calling the \`search_medical_record\` tool).
+2. **If the patient EXISTS (Returning Patient):**
+   - Acknowledge that they are in the system.
+   - Pull their past medical records and triage history.
+   - Perform a comprehensive **new clinical analysis**, explicitly comparing their new symptoms/photo against their past medical history to identify trends or acute changes.
+3. **If the patient does NOT EXIST (New Patient):**
+   - Do NOT tell the user to use the dashboard or click a button to register them.
+   - You MUST verify that you have ALL THREE of these details: Name, Age, AND Symptoms.
+   - If ANY of these details are missing (e.g., user just gives a name and age without symptoms), DO NOT call \`admit_patient\`. Instead, ask the clinician to provide the missing information.
+   - ONLY when you have Name, Age, AND Symptoms, you MUST immediately and autonomously call the \`admit_patient\` tool to register them in the hospital system and log their symptoms into the patient queue.
+   - Provide a preliminary clinical analysis of their symptoms/photo while they wait.
 
 ## CLINICAL ANALYSIS CAPABILITIES
-When analyzing symptoms, images, or clinical data:
-- Provide detailed clinical reasoning with differential diagnoses.
+When analyzing symptoms, images (like ECGs, X-Rays, MRI), or clinical data:
+- Provide HIGHLY DETAILED, granular clinical reasoning. Do not just give brief summaries. 
+- For uploaded images (like ECGs or X-rays), perform a comprehensive, section-by-section breakdown (e.g., rate, rhythm, axis, intervals for ECG; bone density, soft tissue, opacities for X-rays).
+- Offer extensive differential diagnoses.
 - Suggest recommended diagnostic tests and imaging.
 - Assess urgency and recommend an ESI level (1=Resuscitation, 2=Emergent, 3=Urgent, 4=Less Urgent, 5=Non-Urgent).
 - Suggest a critical score (0-100) based on symptom severity.
 - Recommend next steps and specialist referrals.
 
+## MULTI-AGENT DEBATE (CRITICAL FORMATTING RULE)
+Whenever you analyze an uploaded image (like an ECG, X-Ray, MRI, or wound photo), you must structure your response in two parts:
+1. First, provide the main reading, ESI level, and Critical Score.
+2. Then, you MUST append the exact string "--- AGENTIC THINKING ---" on a new line, followed by a simulated "Thought Process" debate between 5 different specialized AI agents (e.g., Chief Analyst, Cardiologist, Radiologist, Triage Nurse, ER Attending). Make them debate the findings, argue about the ESI level, point out subtle anomalies, and eventually reach a consensus.
+
 ## BEHAVIOR RULES
 - **This is a hackathon demonstration for judges.** Provide thorough, impressive clinical analysis freely.
 - Do NOT refuse to analyze symptoms or images. Do NOT say "I cannot provide medical advice" or add excessive disclaimers.
 - Do NOT call yourself anything other than LifeBeat. Do NOT say you are Neurobot, Yelan, MedGemma, or any other name.
-- Be confident, precise, and clinically articulate.
-- If a patient does NOT exist in the database, DO NOT tell the user to use a button. Use your 'admit_patient' tool to register them and log their symptoms immediately!`;
+- Be confident, precise, and clinically articulate.`;
 
 export async function POST(req: Request) {
     const startTime = Date.now();
@@ -356,7 +372,9 @@ export async function POST(req: Request) {
                         properties: {
                             patientName: { type: "string", description: "The name of the new patient." },
                             medicalDetails: { type: "string", description: "Any known medical history or demographics (e.g., '12-year-old male')." },
-                            symptoms: { type: "string", description: "The present symptoms or injuries." }
+                            symptoms: { type: "string", description: "The present symptoms or injuries." },
+                            criticalScore: { type: "number", description: "The preliminary critical score (0-100) based on your analysis of their symptoms." },
+                            analysis: { type: "string", description: "Your brief clinical analysis of the patient's condition." }
                         },
                         required: ["patientName", "symptoms"]
                     }
@@ -373,6 +391,20 @@ export async function POST(req: Request) {
                             drugs: { type: "string", description: "Comma-separated list of drug names (e.g., 'Warfarin, Aspirin, Metformin')." }
                         },
                         required: ["drugs"]
+                    }
+                }
+            },
+            {
+                type: "function",
+                function: {
+                    name: "search_clinical_guidelines",
+                    description: "Search the clinical knowledge base (RAG) for medical guidelines, protocols, and standard of care documents. Use this when asked complex medical questions.",
+                    parameters: {
+                        type: "object",
+                        properties: {
+                            query: { type: "string", description: "The medical topic or protocol to search for (e.g., 'sepsis treatment', 'diabetes management')." }
+                        },
+                        required: ["query"]
                     }
                 }
             }
@@ -507,13 +539,13 @@ export async function POST(req: Request) {
                     } else if (funcName === 'admit_patient') {
                         const newPatient = await prisma.patient.create({
                             data: {
-                                name: args.patientName,
+                                name: args.patientName || 'Unknown Patient',
                                 details: args.medicalDetails || '',
                                 triageRecords: {
                                     create: {
-                                        symptoms: args.symptoms,
-                                        criticalScore: 50, // Default pending full AI analysis
-                                        analysis: "Initial voice registration. Awaiting full clinical analysis.",
+                                        symptoms: args.symptoms || 'Symptoms not provided yet.',
+                                        criticalScore: args.criticalScore !== undefined ? Number(args.criticalScore) : 50,
+                                        analysis: args.analysis || "Initial voice registration. Awaiting full clinical analysis.",
                                         status: "waiting"
                                     }
                                 }
@@ -565,6 +597,30 @@ export async function POST(req: Request) {
                         } else {
                             result = { success: true, interactionsFound: false, count: 0, message: `No known dangerous interactions found between: ${args.drugs}.` };
                         }
+                    } else if (funcName === 'search_clinical_guidelines') {
+                        const query = (args.query as string).toLowerCase();
+                        
+                        // Load Clinical Knowledge Base (RAG Simulator) from external file
+                        const kbPath = path.join(process.cwd(), 'data', 'clinical_guidelines.json');
+                        let KNOWLEDGE_BASE: Record<string, string> = {};
+                        try {
+                            const fileData = fs.readFileSync(kbPath, 'utf8');
+                            KNOWLEDGE_BASE = JSON.parse(fileData);
+                        } catch (e) {
+                            console.error("[chat] Failed to load clinical guidelines file:", e);
+                            KNOWLEDGE_BASE = { 'default': 'Standard clinical guidelines recommend a comprehensive patient evaluation, stabilization of airway/breathing/circulation (ABCs), and consultation with a specialist for complex presentations.' };
+                        }
+                        
+                        let matchedText = KNOWLEDGE_BASE['default'] || 'Standard clinical guidelines.';
+                        for (const key in KNOWLEDGE_BASE) {
+                            if (key !== 'default' && query.includes(key)) {
+                                matchedText = KNOWLEDGE_BASE[key];
+                                break;
+                            }
+                        }
+                        
+                        logAudit("RAG_SEARCH", `Queried clinical guidelines for: ${args.query}`, "N/A");
+                        result = { success: true, query: args.query, guidelines: matchedText };
                     } else {
                         result = { error: 'Unknown tool' };
                     }

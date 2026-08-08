@@ -75,7 +75,18 @@ Return purely a JSON object (no markdown):
             });
         }
 
-        // 2. Prepare Context for AI
+        // 2. Fetch Active Queue for Comparative Scoring
+        const activeQueue = await prisma.triageRecord.findMany({
+            where: { status: 'waiting' },
+            include: { patient: true },
+            orderBy: { criticalScore: 'desc' }
+        });
+
+        const queueContext = activeQueue.length > 0 
+            ? `Active Queue Context:\n` + activeQueue.map((q: any) => `- ${q.patient.name}: ESI mapped from Score ${q.criticalScore} | Symptoms: ${q.symptoms}`).join('\n')
+            : "The queue is currently empty. You are establishing the baseline.";
+
+        // 3. Prepare Context for AI
         const historyText = patient.triageRecords && patient.triageRecords.length > 0 
             ? `Past History:\n${patient.triageRecords.map((r: any) => `- Score: ${r.criticalScore}, Symptoms: ${r.symptoms}`).join('\n')}`
             : `No past history for this patient.`;
@@ -84,19 +95,29 @@ Return purely a JSON object (no markdown):
             {
                 role: 'system',
                 content: `You are an expert Clinical Triage AI assistant for an emergency department. 
-Your job is to analyze the patient's symptoms, medical details, past history, and any attached images (like an ECG or wound photo) to provide a real-time clinical assessment.
+Your job is to analyze the patient's symptoms, medical details, past history, and any attached images to provide a real-time clinical assessment.
 
-CRITICAL INSTRUCTION: You MUST output your response strictly as a JSON object. Do NOT include ANY conversational text, pleasantries, or explanations outside of the JSON object. Do NOT say "Here is the analysis". Just output the raw JSON.
+You MUST use the standard Emergency Severity Index (ESI) algorithm:
+1. Does the patient require immediate life-saving intervention? (If Yes -> ESI 1)
+2. Is it a high-risk situation, or is the patient severely distressed/altered? (If Yes -> ESI 2)
+3. How many distinct hospital resources (labs, ECG, IV, imaging, consults) are needed?
+   - 2 or more resources -> ESI 3 (Check vitals: if in danger zone, upgrade to ESI 2)
+   - 1 resource -> ESI 4
+   - 0 resources -> ESI 5
+
+CRITICAL INSTRUCTION: You MUST output your response strictly as a JSON object. Do NOT include ANY conversational text outside the JSON.
 
 The JSON object must have exactly these keys:
-- "criticalScore": An integer from 0 to 100 where 100 is immediately life-threatening, and 0 is completely stable.
-- "analysis": A clear, concise clinical explanation of your reasoning (max 4 sentences).
+- "esiReasoning": A step-by-step Chain-of-Thought walking through the 4-step ESI algorithm based on the patient's presentation.
+- "criticalScore": Based on your calculated ESI level, output an integer mapped precisely as follows: ESI 1 = 90-100, ESI 2 = 70-89, ESI 3 = 40-69, ESI 4 = 20-39, ESI 5 = 0-19. 
+  CRITICAL: You must use the "Active Queue Context" provided to calibrate this score! If you decide this new patient is ESI 2, compare their severity to other ESI 2 patients currently in the queue. If they are MORE critical than an existing patient with an 80, give them an 81+. If they are LESS critical, give them a 79-.
+- "analysis": A clear, concise clinical explanation of your differential diagnosis.
 - "recommendedAction": Immediate next steps for the nursing staff.`
             }
         ];
 
         let userMessageContent: any[] = [
-            { type: 'text', text: `Patient Name: ${finalName}\nDetails: ${finalDetails || 'None'}\nSymptoms: ${finalSymptoms}\n\n${historyText}` }
+            { type: 'text', text: `Patient Name: ${finalName}\nDetails: ${finalDetails || 'None'}\nSymptoms: ${finalSymptoms}\n\n${historyText}\n\n${queueContext}` }
         ];
 
         if (imageUrl) {

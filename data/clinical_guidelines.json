@@ -1,0 +1,6 @@
+{
+    "sepsis": "SEPSIS PROTOCOL: 1. Measure lactate level. 2. Obtain blood cultures before administering antibiotics. 3. Administer broad-spectrum antibiotics. 4. Begin rapid administration of 30 mL/kg crystalloid for hypotension or lactate >=4 mmol/L. 5. Apply vasopressors if hypotensive during or after fluid resuscitation to maintain MAP >= 65 mm Hg.",
+    "diabetes": "DIABETES MANAGEMENT: For acute hyperglycemia, administer IV fluids (normal saline). Start regular insulin drip at 0.1 units/kg/hr. Monitor blood glucose hourly and potassium levels every 2-4 hours. Transition to subcutaneous insulin when anion gap closes.",
+    "hypertension": "HYPERTENSIVE EMERGENCY: Reduce blood pressure by no more than 25% within the first hour. Use IV labetalol, nicardipine, or sodium nitroprusside. Do not lower BP too rapidly to avoid cerebral ischemia.",
+    "default": "Standard clinical guidelines recommend a comprehensive patient evaluation, stabilization of airway/breathing/circulation (ABCs), and consultation with a specialist for complex presentations."
+}

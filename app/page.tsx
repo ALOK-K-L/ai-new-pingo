@@ -6,6 +6,40 @@ import { Camera, Phone, PhoneOff, Send, Activity, AlertCircle, Stethoscope, File
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 
+const ParsedMessage = ({ content }: { content: string }) => {
+    const [showThoughts, setShowThoughts] = useState(false);
+    
+    if (content.includes('--- AGENTIC THINKING ---')) {
+        const parts = content.split('--- AGENTIC THINKING ---');
+        const mainContent = parts[0];
+        const thoughts = parts[1];
+        
+        return (
+            <div className="whitespace-pre-wrap">
+                {mainContent}
+                <div className="mt-4 border border-indigo-100 rounded-xl overflow-hidden bg-indigo-50/30">
+                    <button 
+                        onClick={() => setShowThoughts(!showThoughts)}
+                        className="w-full flex items-center justify-between p-3 bg-indigo-50 hover:bg-indigo-100 transition-colors text-indigo-700 text-xs font-bold uppercase tracking-wider"
+                    >
+                        <div className="flex items-center gap-2">
+                            <Activity className="h-4 w-4" /> 
+                            {showThoughts ? 'Hide Agentic Thought Process' : 'View Agentic Thought Process'}
+                        </div>
+                    </button>
+                    {showThoughts && (
+                        <div className="p-4 text-sm text-indigo-900/80 font-mono border-t border-indigo-100 leading-relaxed bg-white/50 whitespace-pre-wrap">
+                            {thoughts}
+                        </div>
+                    )}
+                </div>
+            </div>
+        );
+    }
+    
+    return <div className="whitespace-pre-wrap">{content}</div>;
+};
+
 function CopilotDashboard() {
     // ---------------------------------------------------------------------------
     // STATE
@@ -705,7 +739,7 @@ function CopilotDashboard() {
                                             </div>
                                         )}
                                         <div className="p-5">
-                                            {msg.content}
+                                            <ParsedMessage content={msg.content} />
                                             {msg.role === 'assistant' && (
                                                 <div className="mt-4 pt-3 border-t border-slate-100 flex justify-end">
                                                     <button className="text-[11px] uppercase tracking-wider flex items-center gap-1.5 text-slate-400 hover:text-blue-600 font-bold transition-colors">

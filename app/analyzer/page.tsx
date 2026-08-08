@@ -3,6 +3,40 @@
 import { useState, useRef } from 'react';
 import { ScanSearch, UploadCloud, Activity, ShieldCheck, Loader2 } from 'lucide-react';
 
+const ParsedMessage = ({ content }: { content: string }) => {
+    const [showThoughts, setShowThoughts] = useState(false);
+    
+    if (content.includes('--- AGENTIC THINKING ---')) {
+        const parts = content.split('--- AGENTIC THINKING ---');
+        const mainContent = parts[0];
+        const thoughts = parts[1];
+        
+        return (
+            <div className="whitespace-pre-wrap">
+                <p className="text-slate-700 leading-relaxed whitespace-pre-wrap">{mainContent}</p>
+                <div className="mt-4 border border-indigo-100 rounded-xl overflow-hidden bg-indigo-50/30">
+                    <button 
+                        onClick={() => setShowThoughts(!showThoughts)}
+                        className="w-full flex items-center justify-between p-3 bg-indigo-50 hover:bg-indigo-100 transition-colors text-indigo-700 text-xs font-bold uppercase tracking-wider"
+                    >
+                        <div className="flex items-center gap-2">
+                            <Activity className="h-4 w-4" /> 
+                            {showThoughts ? 'Hide Agentic Thought Process' : 'View Agentic Thought Process'}
+                        </div>
+                    </button>
+                    {showThoughts && (
+                        <div className="p-4 text-sm text-indigo-900/80 font-mono border-t border-indigo-100 leading-relaxed bg-white/50 whitespace-pre-wrap">
+                            {thoughts}
+                        </div>
+                    )}
+                </div>
+            </div>
+        );
+    }
+    
+    return <p className="text-slate-700 leading-relaxed whitespace-pre-wrap">{content}</p>;
+};
+
 export default function XRayAnalyzerPage() {
     const [imageFile, setImageFile] = useState<File | null>(null);
     const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -165,7 +199,7 @@ export default function XRayAnalyzerPage() {
                                     Clinical Findings
                                 </h3>
                                 <div className="prose prose-slate prose-sm max-w-none">
-                                    <p className="text-slate-700 leading-relaxed whitespace-pre-wrap">{analysisResult}</p>
+                                    <ParsedMessage content={analysisResult} />
                                 </div>
                                 {boundingBox && (
                                     <div className="mt-6 pt-4 border-t border-slate-100 flex flex-col gap-1">

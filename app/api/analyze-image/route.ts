@@ -32,8 +32,11 @@ export async function POST(req: Request) {
         const prompt = `You are a clinical expert AI. Analyze this medical image. 
 If you detect any anomalies, injuries, or specific points of clinical interest, you MUST return their bounding box coordinates.
 Format your response exactly like this:
-ANALYSIS: [Your clinical analysis here]
-BOUNDING_BOX: [ymin, xmin, ymax, xmax] (Return coordinates between 0 and 1000. If multiple, return the most critical one. If none, do not include this line.)`;
+ANALYSIS: [Your highly detailed clinical analysis here, including ESI and Critical Score]
+BOUNDING_BOX: [ymin, xmin, ymax, xmax] (Return coordinates between 0 and 1000. If multiple, return the most critical one. If none, do not include this line.)
+
+--- AGENTIC THINKING ---
+[Simulated thought process debate between 5 different specialized AI agents (e.g. Chief Analyst, Cardiologist, Radiologist, Triage Nurse, ER Attending). Make them debate the findings, argue about the ESI level, point out subtle anomalies, and eventually reach a consensus.]`;
 
         logAudit("IMAGE_ANALYSIS", "User requested visual saliency analysis on an uploaded image.", "UNKNOWN");
 
